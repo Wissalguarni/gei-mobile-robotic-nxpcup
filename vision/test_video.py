@@ -1,4 +1,4 @@
-"""Test webcam : mêmes traitements, vidéo annotée et diagnostics CSV. Q pour arrêter."""
+"""Test sur une vidéo : suivi de piste, vidéo annotée et diagnostics CSV. Q pour arrêter."""
 import argparse
 import csv
 from pathlib import Path
@@ -8,46 +8,77 @@ import cv2
 import numpy as np
 
 from threshold import thresholding_noise_removal
-from track_center_detection import (find_regions, find_region_centers, track_boundaries, compute_track_centers,)
+from track_center_detection import (
+    find_regions,
+    find_region_centers,
+    track_boundaries,
+    compute_track_centers,
+)
 
-def draw_points(image, coordinates, color, cross=False):#fonction pour dessiner les points sur l'image
-    if not len(coordinates):#si la liste des coordonnées est vide, on ne fait rien
-        return 
-    points = np.rint(coordinates).astype(np.int32).reshape(-1, 2) #np.rint arrondit les coordonnées à l'entier le plus proche, astype(np.int32) convertit les coordonnées en entiers 32 bits, reshape(-1, 2) transforme le tableau en une forme de (n, 2) pour représenter les points
-    cv2.polylines(image, [points], False, color, 2, cv2.LINE_AA)#polylines dessine des lignes reliant les points dans l'ordre, False signifie que la ligne n'est pas fermée, color est la couleur de la ligne, 2 est l'épaisseur de la ligne, cv2.LINE_AA est le type de ligne (antialiasing)
-    for x, y in points: #pour chaque point, on dessine un marqueur ou un cercle selon la valeur de cross
-        if cross: #si cross est vrai, on dessine un marqueur en forme de croix, sinon on dessine un cercle rempli
+DIRECTORY_SRC = "vision/src_img_piste"
+FILE_NAME = "Movie on 30-11-2026 at 18.43.mov"
+
+
+# Cette fonction reçoit une image couleur, une liste de points (x, y), une couleur
+# au format BGR et l'option cross. Elle relie les points et dessine des cercles,
+# ou des croix si cross vaut True. Elle ne renvoie rien : les dessins sont ajoutés
+# directement sur l'image reçue. Si la liste est vide, elle ne modifie pas l'image.
+def draw_points(image, coordinates, color, cross=False):
+    """Relier les points et les marquer par des cercles ou des croix."""
+    if not len(coordinates):
+        return
+    points = np.rint(coordinates).astype(np.int32).reshape(-1, 2)
+    cv2.polylines(image, [points], False, color, 2, cv2.LINE_AA)
+    for x, y in points:
+        if cross:
             cv2.drawMarker(image, (int(x), int(y)), color, cv2.MARKER_CROSS, 10, 2)
         else:
             cv2.circle(image, (int(x), int(y)), 3, color, -1)
 
 
+class SuiviAnormal(Exception):
+    pass
+
+
+# Cette fonction reçoit les points actuels, ceux du dernier suivi accepté,
+# un seuil de déplacement horizontal en pixels et un nom pour le message d'erreur.
+# Elle compare les positions x des points qui ont la même hauteur y. Si un écart
+# dépasse le seuil, elle déclenche une erreur SuiviAnormal pour signaler le saut.
+# Elle ne renvoie rien et ne compare pas les points qui n'ont pas de hauteur commune.
+def verifier_sauts(points, points_valides, seuil_saut, nom):
+    for x, y in points:
+        for x_valide, y_valide in points_valides:
+            if y == y_valide and abs(x - x_valide) > seuil_saut:
+                raise SuiviAnormal(f"saut {nom} a y={y}")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__) #argparse est un module qui permet de gérer les arguments passés en ligne de commande, ici on crée un parser avec une description qui est le docstring du fichier
-    parser.add_argument('--output', type=Path,help='Vidéo MP4 de sortie (CSV au même emplacement).')#l'argument '--output' est optionnel et doit être un chemin vers un fichier vidéo de sortie, si non précisé, il sera généré automatiquement
+    #gestion du chemin de sortie et du fichier CSV associé
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, help='Vidéo MP4 de sortie (CSV au même emplacement).')
     args = parser.parse_args()
-    output = (args.output or Path(__file__).resolve().parent / 'dest_img_piste'/ 'test_video.mp4').resolve() #si l'argument '--output' n'est pas précisé, on crée un chemin par défaut dans le dossier 'dest_img_piste' avec le nom du script et l'extension .mp4
+    output = (args.output or Path(__file__).resolve().parent / 'dest_img_piste' / 'test_video.mp4').resolve()
     if args.output is None:
         default_output = output
         suffix = 2
         while output.exists() or output.with_suffix('.csv').exists():
             output = default_output.with_name(f'{default_output.stem}_{suffix}.mp4')
             suffix += 1
-    report = output.with_suffix('.csv')#on crée un chemin pour le fichier CSV de sortie en remplaçant l'extension du fichier vidéo de sortie par .csv, ce fichier contiendra les diagnostics pour chaque image de la vidéo
-    if output.suffix.lower() != '.mp4': #gestion des erreurs : si l'extension du fichier de sortie n'est pas .mp4, on affiche un message d'erreur et on arrête le programme
+    report = output.with_suffix('.csv')
+    if output.suffix.lower() != '.mp4':
         parser.error('La sortie doit avoir une extension .mp4.')
     if output.exists() or report.exists():
         parser.error('La sortie existe déjà : choisir un autre --output.')
-
-    capture = cv2.VideoCapture(0) #0 ouvre la webcam par défaut
-    writer = None #writer est un objet qui sera utilisé pour écrire la vidéo de sortie, on l'initialise à None pour le moment
-    count = 0 #initialisation du compteur d'images, on commence à 0 et on l'incrémente à chaque image traitée
-    try: #gestion des erreurs : on utilise un bloc try pour s'assurer que les ressources sont libérées correctement même en cas d'erreur
+    #ouverture de la vidéo, si webcam live remplacer par capture = cv2.VideoCapture(0)
+    capture = cv2.VideoCapture(f"{DIRECTORY_SRC}/{FILE_NAME}")
+    writer = None
+    count = 0
+    try:
         if not capture.isOpened():
             raise RuntimeError('Impossible d’ouvrir la webcam.')
         fps = capture.get(cv2.CAP_PROP_FPS)
         if not np.isfinite(fps) or fps <= 0:
-            fps = 30.0 #certaines webcams ne renseignent pas leur cadence
+            fps = 30.0
         # Cette cadence sert au MP4 ; les diagnostics utilisent le temps réellement écoulé.
         ok, frame = capture.read()
         if not ok:
@@ -55,49 +86,83 @@ def main():
         height, width = frame.shape[:2]
         if height <= 300:
             raise ValueError('La webcam doit fournir une hauteur supérieure à 300 px pour ce test.')
-        lines = np.linspace(int(0.20 * height), int(0.90 * height), 50, dtype=int) #50 lignes sur une zone plus large, adaptée à la hauteur
-        output.parent.mkdir(parents=True, exist_ok=True)#on crée le dossier parent du fichier de sortie s'il n'existe pas déjà, parents=True permet de créer tous les dossiers parents nécessaires, exist_ok=True permet de ne pas lever d'erreur si le dossier existe déjà
+        lines = np.linspace(int(0.50 * height), int(0.70 * height), 50, dtype=int)
+        output.parent.mkdir(parents=True, exist_ok=True)
         # Le bandeau et les éventuels pixels de remplissage ne changent pas les calculs.
-        video_size = (width, height + 100 + height % 2) #une seule vue avec un bandeau
-        writer = cv2.VideoWriter(str(output), cv2.VideoWriter_fourcc(*'mp4v'),fps, video_size) #on crée un objet writer pour écrire la vidéo de sortie, on lui passe le chemin du fichier de sortie converti en chaîne de caractères, le codec vidéo mp4v, la cadence fps et la taille de la vidéo video_size
+        video_size = (2 * width, height + 100 + height % 2)  # Bandeau et hauteur paire.
+        writer = cv2.VideoWriter(str(output), cv2.VideoWriter_fourcc(*'mp4v'), fps, video_size)
         if not writer.isOpened():
             raise RuntimeError(f'Impossible de créer {output}')
         started = monotonic()
         print('Webcam ouverte. Q ou Échap pour arrêter.')
-        with report.open('x', newline='', encoding='utf-8') as handle:#on ouvre le fichier CSV de sortie en mode 'x' pour créer un nouveau fichier, newline='' permet de gérer correctement les sauts de ligne, encoding='utf-8' permet d'utiliser l'encodage UTF-8 pour le texte
-            log = csv.writer(handle)#on crée un objet log pour écrire dans le fichier CSV, on peut ensuite utiliser log.writerow() pour écrire des lignes dans le fichier
+        with report.open('x', newline='', encoding='utf-8') as handle:
+            log = csv.writer(handle)
             log.writerow(['frame', 'time_s', 'boundaries', 'left_points', 'right_points', 'track_centers'])
-            while ok: #traiter chaque image reçue de la webcam
+
+            
+            dernier_suivi_valide = None
+            seuil_saut = 100  # Déplacement horizontal maximal en pixels à hauteur égale.
+
+            while ok:
                 stamp = monotonic() - started
-                if frame.shape[:2] != (height, width): #erreur si la taille de l'image lue est différente de la taille attendue, cela peut se produire si la vidéo change de résolution en cours de lecture
+                if frame.shape[:2] != (height, width):
                     raise ValueError(f'Dimensions différentes à l’image {count}.')
-                #traitement par image
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)#on convertit l'image en niveaux de gris pour simplifier le traitement, cv2.COLOR_BGR2GRAY est le code de conversion de couleur de BGR (format par défaut de OpenCV) à gris
-                mask = thresholding_noise_removal(gray, blocksize=101, MIN_AREA=1000)#on applique la fonction de seuillage et de suppression du bruit sur l'image en niveaux de gris, avec un blocksize de 101 et une surface minimale de 1000 pixels pour les contours détectés, cela permet d'obtenir un masque binaire où la piste est mise en évidence
-                all_centers = [find_region_centers(find_regions(mask, line)) for line in lines]#on trouve les centres des régions détectées pour chaque ligne y définie dans lines, find_regions() détecte les régions blanches dans le masque pour une ligne donnée, et find_region_centers() calcule le centre de chaque région détectée, on obtient ainsi une liste de listes de centres pour chaque ligne
-                left, right = track_boundaries(lines, all_centers, max_distance=50)#on détermine les bords gauche et droit de la piste en utilisant les centres détectés pour chaque ligne, track_boundaries() relie les centres entre les lignes pour former des bords continus, max_distance=50 limite la distance maximale entre les centres pour qu'ils soient considérés comme appartenant au même bord
-                centers = compute_track_centers(left, right)#on calcule les centres de la piste en prenant la moyenne des coordonnées x des bords gauche et droit pour chaque ligne y, compute_track_centers() retourne une liste de points représentant le centre de la piste pour chaque ligne
+                # Extraire les marquages noirs dans un masque binaire.
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                mask = thresholding_noise_removal(gray, blocksize=101, MIN_AREA=1000)
+                # Repérer les marquages sur les lignes de balayage.
+                all_centers = [
+                    find_region_centers(find_regions(mask, line))
+                    for line in lines
+                ]
+                # Suivre les deux bordures et calculer leurs milieux.
+                left, right = track_boundaries(
+                    lines, all_centers, max_distance=50, min_width=0.20 * width
+                )
+                centers = compute_track_centers(left, right)
+
+                try:
+                    if len(centers) < 2:
+                        raise SuiviAnormal("moins de 2 centres detectes")
+
+                    # La première mesure exploitable initialise la référence.
+                    if dernier_suivi_valide is not None:
+                        left_valide, right_valide, centers_valides = dernier_suivi_valide
+                        verifier_sauts(left, left_valide, seuil_saut, "bord gauche")
+                        verifier_sauts(right, right_valide, seuil_saut, "bord droit")
+                        verifier_sauts(centers, centers_valides, seuil_saut, "centre")
+                except SuiviAnormal as erreur:
+                    centers = []
+                    etat_suivi = f"(Suivi perdu - intersection probable) - {erreur}"
+                else:
+                    dernier_suivi_valide = (left, right, centers)
+                    etat_suivi = "Suivi normal"
+
                 # Vérifier que les centres retournés utilisent les deux bords à la même hauteur.
-                left_by_y, right_by_y = dict((y, x) for x, y in left), dict((y, x) for x, y in right)#on crée deux dictionnaires pour associer chaque coordonnée y à la coordonnée x correspondante pour les bords gauche et droit, cela permet de vérifier que les centres calculés sont bien alignés avec les bords détectés
+                left_by_y = dict((y, x) for x, y in left)
+                right_by_y = dict((y, x) for x, y in right)
                 assert all(y in left_by_y and y in right_by_y
                            and np.isclose(x, (left_by_y[y] + right_by_y[y]) / 2)
-                           for x, y in centers)#on vérifie que pour chaque centre calculé, la coordonnée y est présente dans les deux dictionnaires de bords et que la coordonnée x du centre est proche de la moyenne des coordonnées x des bords gauche et droit pour cette ligne y, np.isclose() permet de vérifier si deux valeurs sont proches l'une de l'autre avec une certaine tolérance
+                           for x, y in centers)
 
-                normal_view = frame.copy() #dessins sur une copie couleur
-                for line in (lines[0], lines[-1]):#on dessine les lignes horizontales correspondant aux premières et dernières lignes définies dans lines pour visualiser la zone de détection de la piste
+                # Dessiner sur une copie couleur, sans modifier le masque.
+                normal_view = frame.copy()
+                for line in (lines[0], lines[-1]):
                     cv2.line(normal_view, (0, int(line)), (width - 1, int(line)), (255, 255, 0), 1)
                 # Dessiner les points détectés sur les images de sortie
                 draw_points(normal_view, left, (0, 255, 255))
                 draw_points(normal_view, right, (255, 0, 255))
                 draw_points(normal_view, centers, (255, 0, 0), cross=True)
-                boundaries = int(bool(left)) + int(bool(right))#boundaries est le nombre de bords détectés, on compte 1 pour le bord gauche s'il existe et 1 pour le bord droit s'il existe, ce qui donne un total de 0, 1 ou 2 bords détectés
+                boundaries = int(bool(left)) + int(bool(right))
                 diagnostic = (f'Image {count} | {stamp:.2f}s | Bords {boundaries}/2 '
-                              f'(G:{len(left)} D:{len(right)}) | Centres {len(centers)}')
+                             f'(G:{len(left)} D:{len(right)}) | Centres {len(centers)}')
                 canvas = np.full((video_size[1], video_size[0], 3), 245, dtype=np.uint8)
                 canvas[100:100 + height, :width] = normal_view
+                # Convertir le masque en BGR pour l'enregistrer à côté de la vue couleur.
+                canvas[100:100 + height, width:] = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
                 for text, origin in [(diagnostic, (12, 25)),
                                      (f'Gauche: jaune | Droite: magenta | Centres: bleu | Zone y={lines[0]}..{lines[-1]} (50 lignes)', (12, 55)),
-                                     ('Traitement independant par image', (12, 82))]:
+                                     (etat_suivi, (12, 82))]:
                     cv2.putText(canvas, text, origin, cv2.FONT_HERSHEY_SIMPLEX,
                                 0.55, (20, 20, 20), 1, cv2.LINE_AA)
                 writer.write(canvas)
@@ -113,6 +178,7 @@ def main():
     except KeyboardInterrupt:
         print('Arrêt demandé au clavier.')
     finally:
+        # Libérer les ressources même si le traitement échoue.
         capture.release()
         if writer is not None:
             writer.release()
