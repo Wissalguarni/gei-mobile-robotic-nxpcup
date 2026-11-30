@@ -16,7 +16,7 @@ from track_center_detection import (
 )
 
 DIRECTORY_SRC = "vision/src_img_piste"
-FILE_NAME = "Movie on 30-11-2026 at 18.43.mov"
+FILE_NAME = "Intersection video.mov"
 
 
 # Cette fonction reçoit une image couleur, une liste de points (x, y), une couleur
@@ -99,28 +99,28 @@ def main():
             log = csv.writer(handle)
             log.writerow(['frame', 'time_s', 'boundaries', 'left_points', 'right_points', 'track_centers'])
 
-            
+            #début de la boucle principale de traitement des images
             dernier_suivi_valide = None
             seuil_saut = 100  # Déplacement horizontal maximal en pixels à hauteur égale.
-
             while ok:
-                stamp = monotonic() - started
-                if frame.shape[:2] != (height, width):
-                    raise ValueError(f'Dimensions différentes à l’image {count}.')
+                stamp = monotonic() - started #temps écoulé depuis le début du test, en secondes
                 # Extraire les marquages noirs dans un masque binaire.
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 mask = thresholding_noise_removal(gray, blocksize=101, MIN_AREA=1000)
                 # Repérer les marquages sur les lignes de balayage.
+                #all_centers=[régions trouvées sur chaque ligne]
                 all_centers = [
                     find_region_centers(find_regions(mask, line))
                     for line in lines
                 ]
                 # Suivre les deux bordures et calculer leurs milieux.
+                #left=[(x, y) pour chaque point de la bordure gauche], right=[(x, y) pour chaque point de la bordure droite]
                 left, right = track_boundaries(
                     lines, all_centers, max_distance=50, min_width=0.20 * width
                 )
                 centers = compute_track_centers(left, right)
-
+                #exception: suivi anormal si moins de 2 centres détectés 
+                # ou si un saut horizontal trop important
                 try:
                     if len(centers) < 2:
                         raise SuiviAnormal("moins de 2 centres detectes")
@@ -133,7 +133,7 @@ def main():
                         verifier_sauts(centers, centers_valides, seuil_saut, "centre")
                 except SuiviAnormal as erreur:
                     centers = []
-                    etat_suivi = f"(Suivi perdu - intersection probable) - {erreur}"
+                    etat_suivi = f"(Suivi perdu - intersection ou virage probable) - {erreur}"
                 else:
                     dernier_suivi_valide = (left, right, centers)
                     etat_suivi = "Suivi normal"
@@ -158,7 +158,6 @@ def main():
                              f'(G:{len(left)} D:{len(right)}) | Centres {len(centers)}')
                 canvas = np.full((video_size[1], video_size[0], 3), 245, dtype=np.uint8)
                 canvas[100:100 + height, :width] = normal_view
-                # Convertir le masque en BGR pour l'enregistrer à côté de la vue couleur.
                 canvas[100:100 + height, width:] = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
                 for text, origin in [(diagnostic, (12, 25)),
                                      (f'Gauche: jaune | Droite: magenta | Centres: bleu | Zone y={lines[0]}..{lines[-1]} (50 lignes)', (12, 55)),
