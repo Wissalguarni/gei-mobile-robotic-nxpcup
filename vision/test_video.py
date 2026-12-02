@@ -49,7 +49,7 @@ def verifier_sauts(points, points_valides, seuil_saut, nom):
     for x, y in points:
         for x_valide, y_valide in points_valides:
             if y == y_valide and abs(x - x_valide) > seuil_saut:
-                raise SuiviAnormal(f"saut {nom} a y={y}")
+                raise SuiviAnormal(f"{nom} jump at y={y}")
 
 
 def main():
@@ -123,20 +123,20 @@ def main():
                 # ou si un saut horizontal trop important
                 try:
                     if len(centers) < 2:
-                        raise SuiviAnormal("moins de 2 centres detectes")
+                        raise SuiviAnormal("fewer than 2 centers detected")
 
                     # La première mesure exploitable initialise la référence.
                     if dernier_suivi_valide is not None:
                         left_valide, right_valide, centers_valides = dernier_suivi_valide
-                        verifier_sauts(left, left_valide, seuil_saut, "bord gauche")
-                        verifier_sauts(right, right_valide, seuil_saut, "bord droit")
-                        verifier_sauts(centers, centers_valides, seuil_saut, "centre")
+                        verifier_sauts(left, left_valide, seuil_saut, "left boundary")
+                        verifier_sauts(right, right_valide, seuil_saut, "right boundary")
+                        verifier_sauts(centers, centers_valides, seuil_saut, "center")
                 except SuiviAnormal as erreur:
                     centers = []
-                    etat_suivi = f"(Suivi perdu - intersection ou virage probable) - {erreur}"
+                    etat_suivi = f"(Tracking lost - probable intersection or turn) - {erreur}"
                 else:
                     dernier_suivi_valide = (left, right, centers)
-                    etat_suivi = "Suivi normal"
+                    etat_suivi = "Normal tracking"
 
                 # Vérifier que les centres retournés utilisent les deux bords à la même hauteur.
                 left_by_y = dict((y, x) for x, y in left)
@@ -154,13 +154,13 @@ def main():
                 draw_points(normal_view, right, (255, 0, 255))
                 draw_points(normal_view, centers, (255, 0, 0), cross=True)
                 boundaries = int(bool(left)) + int(bool(right))
-                diagnostic = (f'Image {count} | {stamp:.2f}s | Bords {boundaries}/2 '
-                             f'(G:{len(left)} D:{len(right)}) | Centres {len(centers)}')
+                diagnostic = (f'Frame {count} | {stamp:.2f}s | Boundaries {boundaries}/2 '
+                             f'(L:{len(left)} R:{len(right)}) | Centers {len(centers)}')
                 canvas = np.full((video_size[1], video_size[0], 3), 245, dtype=np.uint8)
                 canvas[100:100 + height, :width] = normal_view
                 canvas[100:100 + height, width:] = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
                 for text, origin in [(diagnostic, (12, 25)),
-                                     (f'Gauche: jaune | Droite: magenta | Centres: bleu | Zone y={lines[0]}..{lines[-1]} (50 lignes)', (12, 55)),
+                                     (f'Left: yellow | Right: magenta | Centers: blue | Zone y={lines[0]}..{lines[-1]} (50 lines)', (12, 55)),
                                      (etat_suivi, (12, 82))]:
                     cv2.putText(canvas, text, origin, cv2.FONT_HERSHEY_SIMPLEX,
                                 0.55, (20, 20, 20), 1, cv2.LINE_AA)
