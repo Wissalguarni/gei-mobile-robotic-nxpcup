@@ -123,7 +123,7 @@ def parse_report(data):
 MAX_SPEED_MOTOR = 70 # in 0-100
 ACCELERATION_MOTOR = 25 # in % / sec
 DECELERATION_MOTOR = 25 # in % / sec
-MAX_DIRECTION = 85 # in 0-100
+MAX_DIRECTION = 75 # in 0-100
 OFFSET_DIRECTION = -5 # to shift the origin wheels alignement
 
 
@@ -268,7 +268,7 @@ def read_loop(ctrl_fd, intr_fd, board):
         # Envoi I2C si les valeurs changent (immédiat si arrêt demandé, sinon max 50 Hz)
         cmd = (power, direction)
         interval_duration = now - last_cmd_time
-        if cmd != last_sent and (cmd == (0, 0) or interval_duration >= CMD_PERIOD):
+        if (cmd == (0, 0) or interval_duration >= CMD_PERIOD):
             try:
                 (last_power, _) = last_sent
                 if last_power < power:
