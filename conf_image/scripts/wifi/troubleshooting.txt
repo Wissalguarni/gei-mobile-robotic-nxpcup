@@ -1,0 +1,43 @@
+1: Verifier que le service connman est actif
+systemctl status connman
+
+Si active running ok
+
+Sinon
+
+systemctl start connman
+
+2: Verifier que mlan0 apparait
+ip addr show mlan0
+
+Si rien n'est renvoye, lancez le script suivant:
+/script/wifi/technology.sh
+
+3: Lancer le scan wifi
+connmanctl
+
+Une console avec <connmanctl> apparait a droite
+Lancer le scan avec:
+scan wifi
+
+Attendre que le scan se termine
+Si une erreur avec technology apparait voir etape 2
+
+4: Afficher les wifi
+Toujours dans la console commanctl tapez:
+services
+
+Une liste de wifi apparait, celui du partage devrait avoir *Aa à cote pour en cours d'idendification, *Ac pour id confirme et *AR pour connecte
+
+5: Tester la connexion
+
+ping -c 3 8.8.8.8
+
+Permet de tester l'envoi de paquet
+
+ping -c 3 google.com
+
+Verifie que le dns est bien actif
+
+6: Obtenir l'adresse ip associe au reseau
+ip -brief -4 addr show mlan0
