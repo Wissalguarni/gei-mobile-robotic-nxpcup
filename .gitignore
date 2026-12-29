@@ -56,3 +56,5 @@ dkms.conf
 
 # python files 
 */__pycache__
+
+.vscode
