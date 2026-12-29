@@ -4,7 +4,7 @@ import numpy as np
 
 # Dossier où se trouve ce script (vision/)
 BASE_DIR = Path(__file__).resolve().parent
-IMAGES_DIR = BASE_DIR / "photos_calib"
+IMAGES_DIR = BASE_DIR / "photos_calib_distort"
 OUT_FILE = BASE_DIR / "calib_imx219_d160.npz"
 
 # Nombre de coins INTERIEURS du damier (largeur, hauteur)
