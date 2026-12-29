@@ -1,11 +1,7 @@
 from pathlib import Path
 import cv2
 import numpy as np
-
-# Dossier où se trouve ce script (vision/)
-BASE_DIR = Path(__file__).resolve().parent
-IMAGES_DIR = BASE_DIR / "photos_calib_distort"
-OUT_FILE = BASE_DIR / "calib_imx219_d160.npz"
+from vision.constants import *
 
 # Nombre de coins INTERIEURS du damier (largeur, hauteur)
 CHECKERBOARD = (9, 9)
@@ -25,8 +21,8 @@ flags_chess = (
     + cv2.CALIB_CB_NORMALIZE_IMAGE
 )
 
-images = sorted(list(IMAGES_DIR.glob("*.jpg")) + list(IMAGES_DIR.glob("*.png")))
-print(f"{len(images)} images trouvées dans {IMAGES_DIR}")
+images = sorted(list(PHOTOS_CALIB_DIST.glob("*.jpg")) + list(PHOTOS_CALIB_DIST.glob("*.png")))
+print(f"{len(images)} images trouvées dans {PHOTOS_CALIB_DIST}")
 
 for path in images:
     img = cv2.imread(str(path))
@@ -84,5 +80,5 @@ print(f"Erreur de reprojection (RMS) : {rms:.3f} px (idéalement inférieure à 
 print("K =\n", K)
 print("D =\n", D)
 
-np.savez(OUT_FILE, K=K, D=D, img_shape=np.array(img_shape))
-print(f"Fichier sauvegardé : {OUT_FILE}")
+np.savez(DIST_FILE, K=K, D=D, img_shape=np.array(img_shape))
+print(f"Fichier sauvegardé : {DIST_FILE}")

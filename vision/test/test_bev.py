@@ -1,17 +1,16 @@
 from pathlib import Path
 import cv2
 import numpy as np
-import undistort
-import bev
-import utils
+import vision.undistort as undistort
+import vision.bev as bev
+import vision.utils as utils
+from vision.constants import *
 
-BASE_DIR = Path(__file__).resolve().parent
-IMAGES_DIR = BASE_DIR / "photos_calib_bev"
 
 # 2. Prendre la première image du dossier pour tester
-images = sorted(list(IMAGES_DIR.glob("*.jpg")) + list(IMAGES_DIR.glob("*.png")))
+images = sorted(list(PHOTOS_CALIB_BEV.glob("*.jpg")) + list(PHOTOS_CALIB_BEV.glob("*.png")))
 if not images:
-    raise RuntimeError(f"Aucune image trouvée dans {IMAGES_DIR}")
+    raise RuntimeError(f"Aucune image trouvée dans {PHOTOS_CALIB_BEV}")
 
 img_id=1
 img_path = Path(str(images[img_id]))

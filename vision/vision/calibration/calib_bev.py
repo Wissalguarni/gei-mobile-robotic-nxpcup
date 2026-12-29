@@ -1,18 +1,17 @@
 from pathlib import Path
 import cv2
 import numpy as np
+from vision.constants import *
 
-from undistort import init_undistort, undistort
+from vision.undistort import init_undistort, undistort
 
-BASE_DIR = Path(__file__).resolve().parent
-IMAGE_PATH = BASE_DIR / "photos_calib_bev" /"photo1.png"
-OUT_BEV_FILE = BASE_DIR / "bev_calib.npz"
+IMAGE = PHOTOS_CALIB_BEV / "photo1.png"
 
 # 1. Initialiser et redresser l'image via ton module
 init_undistort()
-frame = cv2.imread(str(IMAGE_PATH))
+frame = cv2.imread(str(IMAGE))
 if frame is None:
-    raise FileNotFoundError(f"Image introuvable : {IMAGE_PATH}")
+    raise FileNotFoundError(f"Image introuvable : {IMAGE}")
 
 undistorted = undistort(frame)
 
@@ -41,13 +40,13 @@ def update_bev():
 
     cv2.imshow("Vue aerienne (BEV)", bev)
     np.savez(
-        OUT_BEV_FILE,
+        BEV_FILE,
         M=M,
         src_pts=src_pts,
         dst_pts=dst_pts,
         out_size=np.array([OUT_W, OUT_H]),
     )
-    print(f"\nCalibration BEV sauvegardee dans {OUT_BEV_FILE}")
+    print(f"\nCalibration BEV sauvegardee dans {BEV_FILE}")
     print("M =\n", M)
 
 

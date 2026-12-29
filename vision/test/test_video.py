@@ -7,15 +7,16 @@ from time import monotonic
 import cv2
 import numpy as np
 
-from threshold import thresholding_noise_removal
-from track_center_detection import (
+from vision.threshold import thresholding_noise_removal
+from vision.track_center_detection import (
     find_regions,
     find_region_centers,
     track_boundaries,
     compute_track_centers,
 )
 
-DIRECTORY_SRC = "vision/src_img_piste"
+from vision.constants import *
+
 FILE_NAME = "Intersection video.mov"
 
 
@@ -70,7 +71,7 @@ def main():
     if output.exists() or report.exists():
         parser.error('La sortie existe déjà : choisir un autre --output.')
     #ouverture de la vidéo, si webcam live remplacer par capture = cv2.VideoCapture(0)
-    capture = cv2.VideoCapture(f"{DIRECTORY_SRC}/{FILE_NAME}")
+    capture = cv2.VideoCapture(f"{SRC_IMG_DIR}/{FILE_NAME}")
     writer = None
     count = 0
     try:

@@ -1,9 +1,7 @@
 from pathlib import Path
 import cv2
 import numpy as np
-
-BASE_DIR = Path(__file__).resolve().parent
-CALIB_FILE = BASE_DIR / "calib_imx219_d160.npz"
+from .constants import *
 
 map1 = None
 map2 = None
@@ -14,7 +12,7 @@ def init_undistort():
     global map2
 
     # 1. Charger la calibration
-    data = np.load(CALIB_FILE)
+    data = np.load(DIST_FILE)
     K = data["K"]
     D = data["D"]
     dim = tuple(data["img_shape"])  # (largeur, hauteur)
